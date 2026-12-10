@@ -825,9 +825,17 @@ const CLIP_H = [0, 4, 5.64, 7.28, 8.92, 10.56, 12.2, 13.84];
   hero.poster = vert ? 'video/hero-v.jpg' : matchMedia('(max-width:820px)').matches ? 'video/hero-m.jpg' : 'video/hero.jpg';
   // al telefono lo showreel è piccolo: basta la versione a 720p, tre volte più leggera
   const small = matchMedia('(max-width:820px)').matches;
-  if (!reduce) { hero.src = vert ? hero.dataset.v : small ? hero.dataset.m : hero.dataset.h; hero.play().catch(() => {}); }
+  // Cloudflare non permette i salti dentro un file video: lo showreel arriva a pezzi (uno per clip), come i video completi
+  if (!reduce) { hero.src = vert ? hero.dataset.v : PEZZI ? 'video/hls/' + (small ? 'hero-telefono' : 'hero-pc') + '-8/index.m3u8' : small ? hero.dataset.m : hero.dataset.h; hero.play().catch(() => {}); }
+  // Se il browser non legge i pezzi e il video non si lascia spostare, lo scarica intero una volta e poi salta senza problemi
+  let intero = null;
+  const saltabile = () => {
+    if (hero.seekable.length && hero.seekable.end(0) > 1) return Promise.resolve();
+    return intero ??= fetch(hero.currentSrc).then(r => r.blob()).then(b => { const t = hero.currentTime; hero.src = URL.createObjectURL(b); return new Promise(ok => hero.addEventListener('loadedmetadata', () => { hero.currentTime = t; ok(); }, { once: true })); });
+  };
   // Pulsanti: clip precedente / successiva
-  const go = dir => {
+  const go = async dir => {
+    await saltabile().catch(() => {});
     const t = hero.currentTime;
     let i = 0;
     CLIP_H.forEach((c, k) => { if (t >= c - 0.05) i = k; });
